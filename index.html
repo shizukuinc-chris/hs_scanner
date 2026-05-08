@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HS 牙技所-燒瓷報工系統</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body { padding: 20px; background: #f8f9fa; font-family: sans-serif; }
+    .scan-container { border: 3px solid #007bff; border-radius: 10px; overflow: hidden; background: #000; min-height: 250px; position: relative; margin-bottom: 15px;}
+    #reader { width: 100%; }
+    .order-list { margin-top: 15px; min-height: 60px; background: #fff; padding: 10px; border-radius: 8px; border: 1px solid #dee2e6;}
+    .badge-order { margin: 5px; font-size: 1.1rem; }
+    .action-btn { margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h3 class="text-center mb-3">《燒瓷報工系統》</h3>
+    
+    <div class="mb-3">
+      <label class="form-label">選擇設備：</label>
+      <select id="deviceId" class="form-select form-select-lg">
+        <option value="F1_燒瓷機_01">F1_燒瓷機_01</option>
+        <option value="F1_燒瓷機_02">F1_燒瓷機_02</option>
+      </select>
+    </div>
+
+    <div class="scan-container">
+      <div id="reader"></div>
+    </div>
+    
+    <button id="startBtn" class="btn btn-warning w-100 action-btn btn-lg" onclick="startCamera()">點擊此處：啟動鏡頭掃描</button>
+
+    <div class="order-list">
+      <h6 class="text-secondary">已讀取之單號：</h6>
+      <div id="displayArea"></div>
+    </div>
+
+    <button class="btn btn-primary w-100 action-btn btn-lg mt-4" onclick="submitData()">全部確認：送出報工資料</button>
+  </div>
+
+  <script>
+    let orders = [];
+    let html5QrCode;
+
+    // 定義您的雲端資料庫接收端點
+    // 【重要】請將下方引號內的網址，替換為您真正的 GAS 網頁應用程式 URL
+    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzSy2OozHTWgliHCxX4_8nrGSWrDxeQwO00knMg9jqDM5AKBA-xCzvfmMWzpJNePu69IQ/exec";
+
+    function startCamera() {
+      document.getElementById('startBtn').style.display = 'none';
+      html5QrCode = new Html5Qrcode("reader");
+      
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 15, qrbox: { width: 250, height: 250 } },
+        onScanSuccess
+      ).catch(err => {
+        alert("錯誤：無法啟動相機。請確認您的手機瀏覽器已開放相機權限給此網頁。");
+        document.getElementById('startBtn').style.display = 'block';
+      });
+    }
+
+    function onScanSuccess(decodedText, decodedResult) {
+      if (!orders.includes(decodedText)) {
+        orders.push(decodedText);
+        updateUI();
+        if(navigator.vibrate) navigator.vibrate(200);
+      }
+    }
+
+    function updateUI() {
+      const area = document.getElementById('displayArea');
+      area.innerHTML = orders.map(id => `<span class="badge bg-info text-dark badge-order">${id}</span>`).join('');
+    }
+
+    function submitData() {
+      if (orders.length === 0) {
+        alert('警告：您尚未掃描任何單號！');
+        return;
+      }
+      
+      const payload = {
+        deviceId: document.getElementById('deviceId').value,
+        orderIds: orders.join(', ')
+      };
+
+      // 改用全球標準的 fetch API 將資料隔空傳送給 Google
+      fetch(GAS_API_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      }).then(() => {
+        alert('報工完成！資料已送至雲端。');
+        orders = [];
+        updateUI();
+        
+        if(html5QrCode) {
+            html5QrCode.stop().then(() => {
+                document.getElementById('startBtn').style.display = 'block';
+            });
+        }
+      }).catch(err => {
+        alert("傳輸發生錯誤，請檢查網路連線。");
+      });
+    }
+  </script>
+</body>
+</html>
